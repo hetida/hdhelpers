@@ -85,7 +85,7 @@ change only metadata; convert the pandas data separately to match it.
    :member-order: bysource
 
 .. autoclass:: MultiTSFrameMetadata(**data)
-   :members: narrowed_to
+   :members: narrowed_to, restricted_to
 
 Reading method guide
 --------------------

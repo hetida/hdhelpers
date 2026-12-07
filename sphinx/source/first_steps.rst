@@ -223,6 +223,31 @@ plant then silently replaced the information of the metric otherwise. Use the fu
 inherited properties instead, if you want a property, and ``include_inherited=False`` if you want
 the metadata field.
 
+How to select metrics by a property?
+====================================
+
+``filter_frame_by_property(multitsframe, label, value)`` keeps the rows of the metrics inheriting
+the property ``label`` with the given value, e.g. to split the signals of a signal group into
+groups. ``filter_frame_by_metrics(multitsframe, metric_ids)`` keeps the rows of the given
+metrics, and ``metrics_with_property(multitsframe, label, value)`` lists the matching metrics.
+
+The filter functions keep the metadata consistent with the data: The result carries the metadata
+of the kept metrics only, and its ``queried_metrics`` contain only the kept ones. The metadata of
+the input stays unchanged. Without valid metadata, they raise a ``MetadataConventionError``.
+
+.. code-block:: python
+
+    from hdhelpers.metadata import filter_frame_by_property
+
+    def main(*, signals):
+        # entrypoint function for this component
+        # ***** DO NOT EDIT LINES ABOVE *****
+
+        waterlevel = filter_frame_by_property(signals, "Gruppe", "wasserstand")
+        precipitation = filter_frame_by_property(signals, "Gruppe", "niederschlag")
+
+        return {"waterlevel": waterlevel, "precipitation": precipitation}
+
 How to query nested information?
 ================================
 

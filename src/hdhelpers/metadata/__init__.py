@@ -3,7 +3,8 @@
 The metadata follows the hetida designer metadata conventions, see
 hdhelpers.metadata.conventions for its models. read_metadata gives the metadata of an object as
 model, whose methods resolve the fallbacks of the conventions. The get_* functions are thin
-wrappers over these methods.
+wrappers over these methods. The filter_frame_by_* functions select metrics of a MULTITSFRAME,
+keeping its metadata consistent.
 """
 
 from hdhelpers.metadata._reading import InheritedPropertyCollisionWarning
@@ -15,6 +16,11 @@ from hdhelpers.metadata.attached import (
     set_metadata,
 )
 from hdhelpers.metadata.conventions import MetadataConventionError, check_metadata_conventions
+from hdhelpers.metadata.frames import (
+    filter_frame_by_metrics,
+    filter_frame_by_property,
+    metrics_with_property,
+)
 from hdhelpers.metadata.helpers import (
     Recording,
     copy_without_metadata,
@@ -90,6 +96,9 @@ __all__ = [
     "get_series_all_inherited_properties",
     "get_singlets_inherited_property",
     "get_singlets_all_inherited_properties",
+    "metrics_with_property",
+    "filter_frame_by_metrics",
+    "filter_frame_by_property",
     "get_default_timezones",
     "get_series_default_timezone",
     "get_singlets_default_timezone",

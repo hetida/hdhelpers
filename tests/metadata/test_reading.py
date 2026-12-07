@@ -457,6 +457,32 @@ class TestConversions:
         with pytest.raises(KeyError):
             meta.narrowed_to("c")
 
+    def test_restricted_to_metrics(self) -> None:
+        meta = multitsframe(
+            metric("a"),
+            metric("b"),
+            metric("c"),
+            value_dimensions_shared=[value_dimension(unit="m")],
+        ).with_dataset_metadata(queried_metrics=["a", "b", "c", "d"])
+
+        restricted = meta.restricted_to(["d", "c", "a", "unknown"])
+
+        assert isinstance(restricted, MultiTSFrameMetadata)
+        assert restricted.metric_ids() == ["a", "c"]
+        assert restricted.metrics[1] is meta.metrics[2]
+        assert restricted.dataset_metadata.queried_metrics == ("a", "c", "d")
+        assert restricted.unit("c") == "m"
+        assert meta.metric_ids() == ["a", "b", "c"]
+        assert meta.restricted_to([]).metric_ids() == []
+
+    def test_restricted_to_keeps_single_metric_only_if_given(self) -> None:
+        meta = multitsframe(metric("a")).with_dataset_metadata(
+            queried_metrics=["a", "b"], single_metric="a"
+        )
+
+        assert meta.restricted_to(["a"]).dataset_metadata.single_metric == "a"
+        assert meta.restricted_to(["b"]).dataset_metadata.single_metric is None
+
     def singletsframe(self) -> SingleTSFrameMetadata:
         return SingleTSFrameMetadata.model_validate(
             {

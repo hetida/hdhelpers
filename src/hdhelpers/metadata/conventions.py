@@ -34,7 +34,7 @@ import json
 import math
 import re
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from enum import StrEnum
 from functools import cache, lru_cache
 from importlib import resources
@@ -1024,6 +1024,32 @@ class MultiTSFrameMetadata(_TimeseriesMetadataBase):
             metrics=(self.metric(metric_id),),
             value_dimensions_shared=self.value_dimensions_shared,
         )
+
+    def restricted_to(self, metric_ids: Iterable[str]) -> Self:
+        """The metadata of the given metrics only, e.g. for a MULTITSFRAME filtered by metrics
+
+        The kept metrics are shared, not copied, and keep their order. queried_metrics keeps the
+        given ones among the queried metrics. single_metric is removed unless it is given. Ids
+        without metadata are ignored for the metrics, but kept in queried_metrics if queried.
+        """
+        kept = set(metric_ids)
+        changes: dict[str, Any] = {
+            "queried_metrics": [
+                metric_id
+                for metric_id in self.dataset_metadata.queried_metrics
+                if metric_id in kept
+            ]
+        }
+        single_metric = self.dataset_metadata.single_metric
+        if single_metric is not None and single_metric not in kept:
+            changes["single_metric"] = None
+        return self.model_copy(
+            update={
+                "metrics": tuple(
+                    metric for metric_id, metric in self._metrics_by_id.items() if metric_id in kept
+                )
+            }
+        ).with_dataset_metadata(**changes)
 
 
 METADATA_MODELS: dict[str, type[_TimeseriesMetadataBase]] = {
