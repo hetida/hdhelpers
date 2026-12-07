@@ -248,6 +248,24 @@ the input stays unchanged. Without valid metadata, they raise a ``MetadataConven
 
         return {"waterlevel": waterlevel, "precipitation": precipitation}
 
+``add_metadata_columns(multitsframe, fields, inherited_properties)`` adds columns with metadata
+of the metrics, e.g. to group or label the rows, and ``replace_metric_ids(multitsframe, field)``
+identifies the metrics by another field of their metadata, e.g. ``"external_id"``, switching the
+metric key of the metadata as well:
+
+.. code-block:: python
+
+    from hdhelpers.metadata import add_metadata_columns, replace_metric_ids
+
+    def main(*, signals):
+        # entrypoint function for this component
+        # ***** DO NOT EDIT LINES ABOVE *****
+
+        signals = add_metadata_columns(signals, {"signal_name": "name"}, ["Gruppe"])
+        signals = replace_metric_ids(signals, "external_id")
+
+        ...
+
 How to query nested information?
 ================================
 

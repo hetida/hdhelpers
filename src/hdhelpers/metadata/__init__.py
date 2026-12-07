@@ -17,9 +17,11 @@ from hdhelpers.metadata.attached import (
 )
 from hdhelpers.metadata.conventions import MetadataConventionError, check_metadata_conventions
 from hdhelpers.metadata.frames import (
+    add_metadata_columns,
     filter_frame_by_metrics,
     filter_frame_by_property,
     metrics_with_property,
+    replace_metric_ids,
 )
 from hdhelpers.metadata.helpers import (
     Recording,
@@ -99,6 +101,8 @@ __all__ = [
     "metrics_with_property",
     "filter_frame_by_metrics",
     "filter_frame_by_property",
+    "add_metadata_columns",
+    "replace_metric_ids",
     "get_default_timezones",
     "get_series_default_timezone",
     "get_singlets_default_timezone",
