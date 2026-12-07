@@ -76,7 +76,7 @@ available on SingleTSFrameMetadata and MultiTSFrameMetadata. Conversion methods
 change only metadata; convert the pandas data separately to match it.
 
 .. autoclass:: SeriesMetadata(**data)
-   :members: metric_ids, metric, value_dimension_info, value_dimension_infos, unit, units, measurement, measurements, name, names, display_name, display_names, short_display_name, short_display_names, metric_info, metric_infos, default_timezone, default_timezones, recording, recordings, default_aggregation_method, default_aggregation_methods, queried_interval, with_metric, with_value_dimension, with_dataset_metadata, as_singletsframe
+   :members: metric_ids, metric, value_dimension_info, value_dimension_infos, unit, units, measurement, measurements, name, names, display_name, display_names, short_display_name, short_display_names, metric_info, metric_infos, inherited_property, inherited_properties, all_inherited_properties, default_timezone, default_timezones, recording, recordings, default_aggregation_method, default_aggregation_methods, queried_interval, with_metric, with_value_dimension, with_dataset_metadata, as_singletsframe
    :undoc-members:
    :member-order: bysource
 
@@ -110,7 +110,10 @@ Reading method guide
      - Read names or labels with the :ref:`documented fallbacks <metadata-getter-names>`.
    * - :meth:`SeriesMetadata.metric_info`, :meth:`~SeriesMetadata.metric_infos`
      - Read a field or dotted path, searching the metric before its ``value`` dimension.
-       Inherited properties are a final fallback when enabled.
+       With ``include_inherited=True``, inherited properties take precedence.
+   * - :meth:`SeriesMetadata.inherited_property`, :meth:`~SeriesMetadata.inherited_properties`,
+       :meth:`~SeriesMetadata.all_inherited_properties`
+     - Read only the properties a metric inherits, by label; see :ref:`metadata-inherited`.
    * - :meth:`SeriesMetadata.default_timezone`, :meth:`~SeriesMetadata.default_timezones`
      - Read the time zone for calculations, falling back to the dataset default.
    * - :meth:`SeriesMetadata.recording`, :meth:`~SeriesMetadata.recordings`
@@ -154,8 +157,10 @@ where the conventions permit unknown values.
 
 .. autoclass:: InheritedMetricMetadata(**data)
 
-   The reading methods of the root models use these properties as fallbacks only with
-   ``include_inherited=True``.
+   Read them with :meth:`SeriesMetadata.inherited_property` and
+   :meth:`~SeriesMetadata.all_inherited_properties`. The other reading methods of the root models
+   use them only with ``include_inherited=True``, letting them take precedence over metadata
+   fields of the same name; see :ref:`metadata-inherited`.
 
 .. autoclass:: MetricComment(**data)
 

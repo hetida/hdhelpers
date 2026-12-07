@@ -18,7 +18,7 @@
     },
     "InheritedMetricMetadata": {
       "additionalProperties": true,
-      "description": "Properties supplied by a source system for a metric and its parent assets.\n\nStores already-resolved values, e.g. a plant's latitude; the source system resolves the\nhierarchy. Consumers use these properties only as last resort and not for information\ndescribing the metric itself, like its unit or names. Convention-defined fields such as name,\nid and unit belong in the metric or value-dimension metadata.\n\nUse JSON types matching each value's meaning: numbers, booleans and UTC ISO timestamp\nstrings for points in time. For example, hetida platform supplies properties by label,\nusing a signal's own value or that of the nearest parent asset providing one.",
+      "description": "Properties supplied by a source system for a metric and its parent assets.\n\nStores already-resolved values, e.g. a plant's latitude; the source system resolves the\nhierarchy. The properties describe the metric's context, not the metric itself: its unit or\nnames belong in the metric or value-dimension metadata. Labels may coincide with\nconvention-defined fields such as name, id and unit, e.g. a property \"name\" of a plant.\nConsumers read the properties by label, separately from the metric's own fields.\n\nUse JSON types matching each value's meaning: numbers, booleans and UTC ISO timestamp\nstrings for points in time. For example, hetida platform supplies properties by label,\nusing a signal's own value or that of the nearest parent asset providing one.",
       "properties": {},
       "title": "InheritedMetricMetadata",
       "type": "object"

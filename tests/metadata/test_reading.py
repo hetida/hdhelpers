@@ -1,12 +1,13 @@
 """Lookups with the fallbacks of the conventions and changed versions of the models"""
 
 import datetime
+import warnings
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from hdhelpers.metadata._reading import Recording
+from hdhelpers.metadata._reading import InheritedPropertyCollisionWarning, Recording
 from hdhelpers.metadata.conventions import (
     MetadataConventionError,
     MultiTSFrameMetadata,
@@ -227,11 +228,89 @@ class TestMetricInformation:
             "inherited": "shared",
         }
 
-    def test_inherited_properties_by_default(self) -> None:
+    def test_inherited_properties_only_on_request(self) -> None:
         meta = series({"inherited": {"site": "north"}})
 
-        assert meta.metric_info("site") == "north"
-        assert meta.metric_info("site", include_inherited=False) is None
+        assert meta.metric_info("site") is None
+        assert meta.metric_info("site", include_inherited=True) == "north"
+
+    def test_inherited_properties_take_precedence(self) -> None:
+        meta = multitsframe(
+            metric("own", description="own", inherited={"description": "inherited"}),
+            metric("shared", inherited={"description": "inherited"}),
+            metric("none"),
+            value_dimensions_shared=[value_dimension(description="shared")],
+        )
+
+        with pytest.warns(InheritedPropertyCollisionWarning) as record:
+            infos = meta.metric_infos("description", include_inherited=True)
+
+        assert infos == {"own": "inherited", "shared": "inherited", "none": "shared"}
+        assert len(record) == 2
+        assert "'own'" in str(record[0].message)
+        assert record[0].filename == __file__
+        assert meta.metric_infos("description") == {
+            "own": "own",
+            "shared": "shared",
+            "none": "shared",
+        }
+
+
+class TestInheritedProperties:
+    def test_no_warning_for_equal_values(self) -> None:
+        meta = series({"description": "same", "inherited": {"description": "same"}})
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            assert meta.metric_info("description", include_inherited=True) == "same"
+
+    def test_value_dimensions_with_precedence_and_warning(self) -> None:
+        meta = series(
+            {
+                "value_dimensions": [value_dimension(unit="cm")],
+                "inherited": {"unit": "m"},
+            }
+        )
+
+        assert meta.unit() == "cm"
+        with pytest.warns(InheritedPropertyCollisionWarning):
+            assert meta.unit(include_inherited=True) == "m"
+
+    def test_precedence_within_chains_only_per_field(self) -> None:
+        meta = series({"display_name": "own display", "inherited": {"name": "inherited name"}})
+
+        assert meta.display_name(include_inherited=True) == "own display"
+        with pytest.warns(InheritedPropertyCollisionWarning):
+            assert meta.name(include_inherited=True) == "inherited name"
+
+    def test_labels_are_no_paths(self) -> None:
+        meta = series({"inherited": {"a.b": 1, "a": {"b": 2}}})
+
+        assert meta.inherited_property("a.b") == 1
+        assert meta.metric_info("a.b", include_inherited=True) == 1
+        assert meta.metric_info("inherited.a.b") == 2
+
+    def test_inherited_property_never_reads_metadata_fields(self) -> None:
+        meta = series({"description": "own", "inherited": {"site": "north"}})
+
+        assert meta.inherited_property("description") is None
+        assert meta.inherited_property("site") == "north"
+
+    def test_inherited_properties_by_metric(self) -> None:
+        meta = multitsframe(metric("a", inherited={"site": "north"}), metric("b"))
+
+        assert meta.inherited_properties("site") == {"a": "north", "b": None}
+        assert meta.inherited_property("site", "unknown") is None
+
+    def test_all_inherited_properties(self) -> None:
+        meta = multitsframe(
+            metric("a", inherited={"site": "north", "threshold 1": 2.5, "missing": None}),
+            metric("b"),
+        )
+
+        assert meta.all_inherited_properties("a") == {"site": "north", "threshold 1": 2.5}
+        assert meta.all_inherited_properties("b") == {}
+        assert meta.all_inherited_properties("unknown") == {}
 
 
 class TestTimezonesRecordingAggregation:

@@ -6,10 +6,17 @@ The methods of MetadataReading are available on the root models of the conventio
 - Information of a value dimension, e.g. its unit: Each field of a chain, e.g. display_name and
   then name, is looked up on the value dimension, for the value dimension "value" on the metric,
   then on the shared value dimension of the column (value_dimensions_shared), before the next
-  field is tried. With include_inherited, the properties the metric inherits are the last resort
-  for the value dimension "value".
+  field is tried.
 - Information of a metric: the metric, its value dimension "value", the shared value dimension
-  "value", with include_inherited finally the properties the metric inherits.
+  "value".
+- Inherited properties (include_inherited=True): For the value dimension "value" and for
+  information of a metric, a property the metric inherits takes precedence over the metadata
+  field of the same name. Within a chain, it only takes precedence over this field, e.g. an
+  inherited name does not override a display name. If both are present and differ, an
+  InheritedPropertyCollisionWarning is issued. The field is the label of the property, not a
+  dotted path, so labels containing dots work.
+- Inherited properties only: inherited_property and all_inherited_properties read the
+  properties the metric inherits and nothing else. Their labels are not dotted paths either.
 - Default time zone: the one of the metric, otherwise the one of the dataset metadata.
 - Recording: the frequency of the metric together with its offset and time zone, otherwise the
   ones of the dataset metadata (ref_data_frequency etc.), always as a whole.
@@ -25,6 +32,8 @@ metric. MULTITSFRAME metadata requires it.
 """
 
 import datetime
+import os
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
@@ -50,6 +59,19 @@ _DEFAULT_AGGREGATION_METHOD = "MEAN"
 _AGGREGATION_METHOD_ALIASES = {"AVG": "MEAN"}
 
 _MISSING = object()
+
+# frames in this package are skipped, so that warnings point to the caller of hdhelpers
+_PACKAGE_DIR = os.path.dirname(__file__)
+
+
+class InheritedPropertyCollisionWarning(UserWarning):
+    """An inherited property overrides a different value of the metadata field of the same name.
+
+    Issued by lookups with ``include_inherited=True``, where the inherited property takes
+    precedence. Pass ``include_inherited=False`` to read the metadata field only, or use
+    ``get_inherited_property`` (or the ``inherited_property`` method of the models) to read the
+    inherited property only.
+    """
 
 
 @dataclass(frozen=True)
@@ -119,6 +141,40 @@ def _field(obj: Any, key: str) -> Any:
     return None
 
 
+def _inherited_property(metric: "MetricMetadata", label: str) -> Any:
+    """The property label the metric inherits, None if missing
+
+    The label is a key, not a dotted path, so labels containing dots work.
+    """
+    return _plain(_field(metric.inherited, label))
+
+
+def _all_inherited_properties(metric: "MetricMetadata") -> dict[str, Any]:
+    """All properties the metric inherits by label, without missing ones"""
+    inherited = metric.inherited
+    if inherited is None:
+        return {}
+    properties = {**inherited.__dict__, **(inherited.__pydantic_extra__ or {})}
+    return {label: _plain(value) for label, value in properties.items() if value is not None}
+
+
+def _with_inherited(info: Any, metric: "MetricMetadata", label: str, metric_id: Any) -> Any:
+    """The inherited property label if present, otherwise info; warns if both differ"""
+    inherited = _inherited_property(metric, label)
+    if inherited is None:
+        return info
+    if info is not None and info != inherited:
+        warnings.warn(
+            f"The inherited property {label!r} of metric {metric_id!r} ({inherited!r}) takes"
+            f" precedence over the metadata field of the same name ({info!r}). Pass"
+            " include_inherited=False to read the metadata field, or use"
+            " get_inherited_property to read the inherited property only.",
+            InheritedPropertyCollisionWarning,
+            skip_file_prefixes=(_PACKAGE_DIR,),
+        )
+    return inherited
+
+
 def _plain(value: Any) -> Any:
     """The value of an enum member, e.g. "MEAN" instead of AggregationMethod.MEAN"""
     return value.value if isinstance(value, Enum) else value
@@ -142,6 +198,7 @@ def _value_dimension_info(
     shared: Mapping[str, "SharedValueDimensionMetadata"],
     column: str,
     include_inherited: bool,
+    metric_id: Any = None,
 ) -> Any:
     value_dimension = value_dimensions.get(column)
     shared_value_dimension = shared.get(column)
@@ -151,13 +208,10 @@ def _value_dimension_info(
             info = lookup(metric, field)
         if info is None:
             info = lookup(shared_value_dimension, field)
+        if include_inherited and column == "value":
+            info = _with_inherited(info, metric, field, metric_id)
         if info is not None:
             return info
-    if include_inherited and column == "value" and metric.inherited is not None:
-        for field in fields:
-            info = lookup(metric.inherited, field)
-            if info is not None:
-                return info
     return None
 
 
@@ -210,6 +264,9 @@ class MetadataReading:
             return self.metrics[0]
         return self._metrics_by_id.get(metric_id)
 
+    def _id(self, metric: "MetricMetadata") -> Any:
+        return id_of(metric, self.dataset_metadata.metric_key)
+
     def _shared_by_column(self) -> "dict[str, SharedValueDimensionMetadata]":
         return _by_column(self.value_dimensions_shared or ())
 
@@ -234,6 +291,7 @@ class MetadataReading:
             self._shared_by_column(),
             column,
             include_inherited,
+            self._id(metric),
         )
 
     def value_dimension_infos(
@@ -251,7 +309,7 @@ class MetadataReading:
             columns = dict.fromkeys([*shared, "value", *value_dimensions])
             result[metric_id] = {
                 column: _value_dimension_info(
-                    fields, metric, value_dimensions, shared, column, include_inherited
+                    fields, metric, value_dimensions, shared, column, include_inherited, metric_id
                 )
                 for column in columns
             }
@@ -336,18 +394,20 @@ class MetadataReading:
     # information of metrics
 
     def metric_info(
-        self, field: str, metric_id: str | None = None, *, include_inherited: bool = True
+        self, field: str, metric_id: str | None = None, *, include_inherited: bool = False
     ) -> Any:
         """Information of a metric, see the module docstring for the fallbacks"""
         metric = self._metric_or_none(metric_id)
         if metric is None:
             return None
-        return self._metric_info(field, metric, self._shared_by_column(), include_inherited)
+        return self._metric_info(
+            field, metric, self._shared_by_column(), include_inherited, self._id(metric)
+        )
 
-    def metric_infos(self, field: str, *, include_inherited: bool = True) -> dict[str, Any]:
+    def metric_infos(self, field: str, *, include_inherited: bool = False) -> dict[str, Any]:
         shared = self._shared_by_column()
         return {
-            metric_id: self._metric_info(field, metric, shared, include_inherited)
+            metric_id: self._metric_info(field, metric, shared, include_inherited, metric_id)
             for metric_id, metric in self._metrics_by_id.items()
         }
 
@@ -357,15 +417,39 @@ class MetadataReading:
         metric: "MetricMetadata",
         shared: Mapping[str, "SharedValueDimensionMetadata"],
         include_inherited: bool,
+        metric_id: Any,
     ) -> Any:
         info = lookup(metric, field)
         if info is None:
             info = lookup(_by_column(metric.value_dimensions).get("value"), field)
         if info is None:
             info = lookup(shared.get("value"), field)
-        if info is None and include_inherited:
-            info = lookup(metric.inherited, field)
+        if include_inherited:
+            info = _with_inherited(info, metric, field, metric_id)
         return info
+
+    # inherited properties only
+
+    def inherited_property(self, label: str, metric_id: str | None = None) -> Any:
+        """The property label the metric inherits, None if missing
+
+        Reads only the inherited properties, never a metadata field of the same name. The label
+        is a key, not a dotted path, so labels containing dots work.
+        """
+        metric = self._metric_or_none(metric_id)
+        return None if metric is None else _inherited_property(metric, label)
+
+    def inherited_properties(self, label: str) -> dict[str, Any]:
+        """The property label each metric inherits by metric id, None if missing"""
+        return {
+            metric_id: _inherited_property(metric, label)
+            for metric_id, metric in self._metrics_by_id.items()
+        }
+
+    def all_inherited_properties(self, metric_id: str | None = None) -> dict[str, Any]:
+        """All properties the metric inherits by label, without missing ones"""
+        metric = self._metric_or_none(metric_id)
+        return {} if metric is None else _all_inherited_properties(metric)
 
     # time zones, recording, aggregation and the queried interval
 

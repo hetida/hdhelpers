@@ -49,9 +49,10 @@ Series and SINGLETSFRAME getters select ``dataset_metadata.single_metric``, or t
 only metric described if no identifier is set. They do not select by ``Series.name``.
 Without a unique selection, metric-specific information is unavailable.
 Absent fields and fields set to None count as missing. Inherited properties are supplied
-by the source system for the metric or its parent assets. They are used as fallbacks when
-``include_inherited=True``. Explicit paths such as ``"inherited.site"`` access them directly,
-even when this fallback is disabled.
+by the source system for the metric or its parent assets. Read them with the functions for
+inherited properties, e.g. :func:`hdhelpers.metadata.get_inherited_property`. With
+``include_inherited=True``, the other getters let them take precedence over metadata fields of
+the same name; see :ref:`metadata-inherited`.
 Missing or invalid metadata gives empty mappings for mapping getters; missing-key
 lookups still use their documented defaults.
 
@@ -106,7 +107,7 @@ Names and display-name fallbacks
 These getters use the same return shapes. A short display name falls back to the
 display name, which falls back to the name. The templates omit display names, so
 the examples show that fallback. See :doc:`first_steps` for the lookup order and
-the optional ``include_inherited=True`` fallback to inherited properties.
+the optional precedence of inherited properties with ``include_inherited=True``.
 
 .. doctest:: metadata.examples.names
 

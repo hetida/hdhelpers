@@ -1,6 +1,8 @@
 ## [Unreleased]
 - Read `hdhelpers.__version__` from the package metadata, so that `pyproject.toml` is the single source of the version, and show the version in the documentation
 - Add a migration guide with steps for each breaking change
+- Add functions reading only the properties a metric inherits, by label (also labels containing dots): `get_inherited_property`, `get_all_inherited_properties` and their `get_series_*` and `get_singlets_*` variants, and the model methods `inherited_property`, `inherited_properties` and `all_inherited_properties`
+- **Breaking:** `get_metric_info`, `get_singlets_metric_info`, `get_series_info`, `get_singlets_info` and the model methods `metric_info` and `metric_infos` no longer use inherited properties by default (`include_inherited=False`). With `include_inherited=True`, inherited properties now take precedence over metadata fields of the same name in all getters, an `InheritedPropertyCollisionWarning` is issued if both differ, and the label is no longer split at dots. See the [migration guide](https://hetida.github.io/hdhelpers/migration.html#migration-unreleased-inherited).
 - Include the PEP 561 `py.typed` marker so mypy recognizes the installed package's type annotations.
 - describe metadata models in JSON terms in their JSON schemas
 
