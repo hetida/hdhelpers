@@ -1,4 +1,6 @@
 ## [Unreleased]
+- Read `hdhelpers.__version__` from the package metadata, so that `pyproject.toml` is the single source of the version, and show the version in the documentation
+- Add a migration guide with steps for each breaking change
 - Include the PEP 561 `py.typed` marker so mypy recognizes the installed package's type annotations.
 - describe metadata models in JSON terms in their JSON schemas
 
@@ -7,8 +9,8 @@
 - Add validated, immutable metadata models with helpers to read, attach, update, and serialize them. Pandas operations share attached models instead of repeatedly copying metadata. Attached models are stored under attrs["hd_metadata"]; use attrs_to_json before JSON export.
 - Improve metadata lookups with consistent fallbacks for missing values, display names, and inherited properties (`include_inherited=True` for dedicated unit/name helpers).
 - Add helpers for default time zones, recording information, default aggregation methods, and copying pandas objects without metadata (`copy_without_metadata`).
-- **Breaking:** Only the current metadata conventions are supported. Metadata getters ignore invalid metadata and use their documented defaults. Legacy formats and arbitrary glom specs are removed; queries accept field names and dotted paths.
-- **Breaking:** Make Plotly optional: install `hdhelpers[plotting]` for plotting helpers. Core metadata and time zone functionality works without it.
+- **Breaking:** Only the current metadata conventions are supported. Metadata getters ignore invalid metadata and use their documented defaults. Legacy formats and arbitrary glom specs are removed; queries accept field names and dotted paths. See the [migration guide](https://hetida.github.io/hdhelpers/migration.html#migration-0-1-0-conventions).
+- **Breaking:** Make Plotly optional: install `hdhelpers[plotting]` for plotting helpers. Core metadata and time zone functionality works without it. See the [migration guide](https://hetida.github.io/hdhelpers/migration.html#migration-0-1-0-plotly).
 - Add Python 3.15 support and update development dependencies and test tooling to address the CA certificate issue.
 - Expand validation and regression tests, correct lint configuration, and add CI checks of actual installations without Plotly.
 

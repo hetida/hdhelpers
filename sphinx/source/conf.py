@@ -6,10 +6,15 @@
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
+import tomllib
+from pathlib import Path
+
 project = "hdhelpers"
 copyright = "2026, Steffen Wittkamp, Jenny Kupzig"
 author = "Steffen Wittkamp, Jenny Kupzig"
-release = "-"
+# the single source of the version is pyproject.toml
+with (Path(__file__).resolve().parents[2] / "pyproject.toml").open("rb") as _pyproject:
+    release = version = tomllib.load(_pyproject)["project"]["version"]
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
@@ -55,7 +60,6 @@ napoleon_use_rtype = False # avoid return types as additonal line in docs
 import re
 import sys
 from html import escape
-from pathlib import Path
 
 from docutils import nodes
 from sphinx.environment.adapters.toctree import TocTree

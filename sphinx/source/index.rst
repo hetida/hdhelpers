@@ -33,6 +33,7 @@ Further Information
    first_steps
    metadata_examples
    metadata_models
+   migration
 
 Functions
 =========
