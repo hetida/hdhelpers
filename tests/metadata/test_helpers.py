@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from hdhelpers.exceptions import HelperException, MissingMetadataError
 from hdhelpers.metadata import (
     Recording,
     attach_metadata,
@@ -483,6 +484,60 @@ def test_queried_interval() -> None:
         datetime.datetime(2026, 10, 18, tzinfo=datetime.UTC),
         datetime.datetime(2026, 10, 19, tzinfo=datetime.UTC),
     )
+
+
+def test_queried_interval_in_a_timezone() -> None:
+    start, end = get_queried_interval(series(platform_series_attrs), timezone="Europe/Berlin")
+
+    assert start is not None
+    assert end is not None
+    assert start.isoformat() == "2026-10-18T02:00:00+02:00"
+    assert end == datetime.datetime(2026, 10, 19, tzinfo=datetime.UTC)
+    assert get_queried_interval(
+        series(platform_series_attrs), timezone=datetime.timezone(datetime.timedelta(hours=1))
+    )[0] == datetime.datetime(2026, 10, 18, tzinfo=datetime.UTC)
+
+
+def test_queried_interval_required() -> None:
+    discrete = deepcopy(platform_series_attrs)
+    discrete["dataset_metadata"] = {
+        key: value
+        for key, value in discrete["dataset_metadata"].items()
+        if not key.startswith("ref_interval")
+    } | {"ref_dataset_discrete": True}
+
+    assert get_queried_interval(series(discrete)) == (None, None)
+    assert get_queried_interval(pd.Series(dtype=float), timezone="Europe/Berlin") == (None, None)
+    for data in (series(discrete), pd.Series(dtype=float)):
+        with pytest.raises(MissingMetadataError, match="queried interval"):
+            get_queried_interval(data, required=True)
+
+
+def test_missing_metadata_error_is_a_value_error_reported_by_hetida_designer() -> None:
+    assert issubclass(MissingMetadataError, ValueError)
+    assert issubclass(MissingMetadataError, HelperException)
+
+
+def test_required_inherited_properties() -> None:
+    attrs = deepcopy(platform_multitsframe_attrs)
+    attrs["metrics"][1]["inherited"] = {"site": "north"}
+    series_attrs = deepcopy(platform_series_attrs)
+    series_attrs["metrics"][0]["inherited"] = {"site": "north"}
+
+    assert get_inherited_property(frame(attrs), "site")[attrs["metrics"][0]["id"]] is None
+    with pytest.raises(MissingMetadataError, match=repr(attrs["metrics"][0]["id"])):
+        get_inherited_property(frame(attrs), "site", required=True)
+    with pytest.raises(MissingMetadataError, match="no valid metadata"):
+        get_inherited_property(pd.DataFrame(), "site", required=True)
+
+    assert get_series_inherited_property(series(series_attrs), "site", required=True) == "north"
+    assert get_singlets_inherited_property(frame(series_attrs), "site", required=True) == "north"
+    with pytest.raises(MissingMetadataError, match="'elevation'"):
+        get_series_inherited_property(series(series_attrs), "elevation", required=True)
+    with pytest.raises(MissingMetadataError, match="'elevation'"):
+        get_singlets_inherited_property(frame(series_attrs), "elevation", required=True)
+    with pytest.raises(MissingMetadataError):
+        get_series_inherited_property(pd.Series(dtype=float), "site", required=True)
 
 
 def test_many_metrics() -> None:

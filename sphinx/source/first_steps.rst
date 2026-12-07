@@ -181,9 +181,8 @@ The models provide them as ``inherited_property()``, ``inherited_properties()`` 
         # entrypoint function for this component
         # ***** DO NOT EDIT LINES ABOVE *****
 
-        sole_height = get_series_inherited_property(series, "Sohlhöhe")
-        if sole_height is None:
-            raise ValueError("The signal lacks the property 'Sohlhöhe'.")
+        # raises a MissingMetadataError, which hetida designer reports, if the property is missing
+        sole_height = get_series_inherited_property(series, "Sohlhöhe", required=True)
 
         ...
 

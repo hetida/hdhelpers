@@ -5,7 +5,7 @@ import importlib.metadata
 from typing import TYPE_CHECKING, Any
 
 from hdhelpers import exceptions, helpers, metadata
-from hdhelpers.exceptions import HelperException, InsufficientPlottingData
+from hdhelpers.exceptions import HelperException, InsufficientPlottingData, MissingMetadataError
 from hdhelpers.helpers.locale import get_locale
 from hdhelpers.helpers.timezone_handling import modify_timezone
 from hdhelpers.plot_target_settings import StatusColors
@@ -51,6 +51,7 @@ def __getattr__(name: str) -> Any:
 __all__ = [
     "HelperException",
     "InsufficientPlottingData",
+    "MissingMetadataError",
     "exceptions",
     "metadata",
     "plotting",

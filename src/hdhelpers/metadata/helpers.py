@@ -16,12 +16,14 @@ also those with labels containing dots, see :ref:`metadata-inherited`.
 """
 
 import datetime
+import zoneinfo
 from collections import defaultdict
 from collections.abc import Callable
 from typing import Any
 
 import pandas as pd
 
+from hdhelpers.exceptions import MissingMetadataError
 from hdhelpers.metadata._reading import (
     DISPLAY_NAME_FIELDS,
     SHORT_DISPLAY_NAME_FIELDS,
@@ -620,7 +622,9 @@ def get_singlets_metric_info(
 # inherited properties only
 
 
-def get_inherited_property(multitsframe: pd.DataFrame, label: str) -> defaultdict[str, Any]:
+def get_inherited_property(
+    multitsframe: pd.DataFrame, label: str, *, required: bool = False
+) -> defaultdict[str, Any]:
     """Read a property each metric inherits, e.g. from its asset hierarchy.
 
     Read only the inherited properties, never a metadata field of the same name. Prefer this
@@ -629,9 +633,14 @@ def get_inherited_property(multitsframe: pd.DataFrame, label: str) -> defaultdic
     Args:
         multitsframe: DataFrame with per-metric metadata in attrs.
         label: Label of the property. Not a dotted path: Labels containing dots work.
+        required: Raise if the metadata is missing or a metric described in it lacks the
+            property.
 
     Returns:
         defaultdict[str, Any]: Property values by metric ID; missing properties are None.
+
+    Raises:
+        MissingMetadataError: The property is missing and required=True.
 
     Code example:
 
@@ -651,7 +660,19 @@ def get_inherited_property(multitsframe: pd.DataFrame, label: str) -> defaultdic
     """
     check_dataframe(multitsframe)
     meta = _metadata(multitsframe, "MULTITSFRAME")
-    return defaultdict(lambda: None, {} if meta is None else meta.inherited_properties(label))
+    properties = {} if meta is None else meta.inherited_properties(label)
+    if required:
+        if meta is None:
+            raise MissingMetadataError(
+                f"The MULTITSFRAME has no valid metadata providing the property {label!r}."
+            )
+        lacking = [metric for metric, value in properties.items() if value is None]
+        if len(lacking) > 0:
+            raise MissingMetadataError(
+                f"The metadata of the metrics {', '.join(map(repr, lacking))} lack the"
+                f" inherited property {label!r}."
+            )
+    return defaultdict(lambda: None, properties)
 
 
 def get_all_inherited_properties(
@@ -705,7 +726,16 @@ def _single_metric_inherited(
     return read(meta, metric)
 
 
-def get_series_inherited_property(series: pd.Series, label: str) -> Any:
+def _required(value: Any, required: bool, data_type: str, label: str) -> Any:
+    if value is None and required:
+        raise MissingMetadataError(
+            f"The metadata of the {data_type} lacks the inherited property {label!r}, or the"
+            " metadata is missing."
+        )
+    return value
+
+
+def get_series_inherited_property(series: pd.Series, label: str, *, required: bool = False) -> Any:
     """Read a property the metric of this Series inherits, e.g. from its asset hierarchy.
 
     Read only the inherited properties, never a metadata field of the same name. Prefer this
@@ -714,9 +744,13 @@ def get_series_inherited_property(series: pd.Series, label: str) -> Any:
     Args:
         series: Series with metadata in attrs.
         label: Label of the property. Not a dotted path: Labels containing dots work.
+        required: Raise instead of returning None if the property is unavailable.
 
     Returns:
         Any: Property value, or None when unavailable.
+
+    Raises:
+        MissingMetadataError: The property is unavailable and required=True.
 
     Code example:
 
@@ -731,9 +765,10 @@ def get_series_inherited_property(series: pd.Series, label: str) -> Any:
     See :ref:`metadata-inherited` for the inherited properties.
     """
     check_series(series)
-    return _single_metric_inherited(
+    value = _single_metric_inherited(
         series, "SERIES", lambda meta, metric: meta.inherited_property(label, metric), None
     )
+    return _required(value, required, "Series", label)
 
 
 def get_series_all_inherited_properties(series: pd.Series) -> dict[str, Any]:
@@ -763,7 +798,9 @@ def get_series_all_inherited_properties(series: pd.Series) -> dict[str, Any]:
     )
 
 
-def get_singlets_inherited_property(singletsframe: pd.DataFrame, label: str) -> Any:
+def get_singlets_inherited_property(
+    singletsframe: pd.DataFrame, label: str, *, required: bool = False
+) -> Any:
     """Read a property the single metric of this frame inherits, e.g. from its asset hierarchy.
 
     Read only the inherited properties, never a metadata field of the same name. Prefer this
@@ -772,9 +809,13 @@ def get_singlets_inherited_property(singletsframe: pd.DataFrame, label: str) -> 
     Args:
         singletsframe: DataFrame with one metric's metadata in attrs.
         label: Label of the property. Not a dotted path: Labels containing dots work.
+        required: Raise instead of returning None if the property is unavailable.
 
     Returns:
         Any: Property value, or None when unavailable.
+
+    Raises:
+        MissingMetadataError: The property is unavailable and required=True.
 
     Code example:
 
@@ -789,12 +830,13 @@ def get_singlets_inherited_property(singletsframe: pd.DataFrame, label: str) -> 
     See :ref:`metadata-inherited` for the inherited properties.
     """
     check_dataframe(singletsframe)
-    return _single_metric_inherited(
+    value = _single_metric_inherited(
         singletsframe,
         "SINGLETSFRAME",
         lambda meta, metric: meta.inherited_property(label, metric),
         None,
     )
+    return _required(value, required, "SINGLETSFRAME", label)
 
 
 def get_singlets_all_inherited_properties(singletsframe: pd.DataFrame) -> dict[str, Any]:
@@ -832,15 +874,27 @@ def get_singlets_all_inherited_properties(singletsframe: pd.DataFrame) -> dict[s
 
 def get_queried_interval(
     data: pd.Series | pd.DataFrame,
+    *,
+    timezone: str | datetime.tzinfo | None = None,
+    required: bool = False,
 ) -> tuple[datetime.datetime | None, datetime.datetime | None]:
-    """Read the requested UTC time interval from dataset metadata.
+    """Read the requested time interval from dataset metadata.
+
+    The metadata provides the interval in UTC. It is unavailable if the metadata is missing or
+    invalid, and if the dataset consists of discrete datapoints instead of an interval
+    (``ref_dataset_discrete``), for which the conventions do not require it.
 
     Args:
         data: Series or DataFrame with dataset metadata in attrs.
+        timezone: Time zone to convert start and end to, e.g. "Europe/Berlin". None keeps UTC.
+        required: Raise instead of returning None if start or end is unavailable.
 
     Returns:
         tuple[datetime.datetime | None, datetime.datetime | None]:
             (start, end) as timezone-aware datetimes, or (None, None) if unavailable.
+
+    Raises:
+        MissingMetadataError: Start or end is unavailable and required=True.
 
     Code example:
 
@@ -851,12 +905,24 @@ def get_queried_interval(
         >>> start, end = md.get_queried_interval(series)
         >>> start.isoformat()
         '2026-01-01T00:00:00+00:00'
+        >>> start, end = md.get_queried_interval(series, timezone="Europe/Berlin", required=True)
+        >>> start.isoformat()
+        '2026-01-01T01:00:00+01:00'
 
     See :ref:`metadata-getter-values` for shared examples and return shapes.
     """
     check_series_or_dataframe(data)
     meta = _metadata(data, infer_data_type(data))
-    return (None, None) if meta is None else meta.queried_interval()
+    start, end = (None, None) if meta is None else meta.queried_interval()
+    if required and (start is None or end is None):
+        raise MissingMetadataError(
+            "The metadata lacks the queried interval, or the metadata is missing."
+        )
+    if timezone is not None:
+        tzinfo = zoneinfo.ZoneInfo(timezone) if isinstance(timezone, str) else timezone
+        start = None if start is None else start.astimezone(tzinfo)
+        end = None if end is None else end.astimezone(tzinfo)
+    return start, end
 
 
 def get_default_timezones(multitsframe: pd.DataFrame) -> defaultdict[str, str | None]:

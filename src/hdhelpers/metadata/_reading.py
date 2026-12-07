@@ -513,7 +513,11 @@ class MetadataReading:
         }
 
     def queried_interval(self) -> tuple[datetime.datetime | None, datetime.datetime | None]:
-        """Start and end of the queried interval (the ref interval), None if missing"""
+        """Start and end of the queried interval (the ref interval) in UTC, None if missing
+
+        The conventions require the interval unless the dataset consists of discrete datapoints
+        (ref_dataset_discrete), so it is missing for these and for incomplete metadata.
+        """
         return (
             _datetime(self.dataset_metadata.ref_interval_start_timestamp),
             _datetime(self.dataset_metadata.ref_interval_end_timestamp),
