@@ -42,13 +42,12 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import BaseModel
 
-if TYPE_CHECKING:
-    from hdhelpers.metadata.conventions import (
-        MetricMetadata,
-        SharedValueDimensionMetadata,
-        ValueDimensionMetadata,
-        _DatasetMetadataBase,
-    )
+from hdhelpers.metadata._models import (
+    MetricMetadata,
+    SharedValueDimensionMetadata,
+    ValueDimensionMetadata,
+    _DatasetMetadataBase,
+)
 
 DISPLAY_NAME_FIELDS = ("display_name", "name")
 SHORT_DISPLAY_NAME_FIELDS = ("short_display_name", *DISPLAY_NAME_FIELDS)
@@ -125,7 +124,7 @@ def lookup(obj: Any, path: str) -> Any:
     return _plain(obj)
 
 
-def id_of(metric: "MetricMetadata", metric_key: str) -> Any:
+def id_of(metric: MetricMetadata, metric_key: str) -> Any:
     """The id of a metric: its field named metric_key, which may contain dots, None if missing"""
     return _plain(_field(metric, metric_key))
 
@@ -141,7 +140,7 @@ def _field(obj: Any, key: str) -> Any:
     return None
 
 
-def _inherited_property(metric: "MetricMetadata", label: str) -> Any:
+def _inherited_property(metric: MetricMetadata, label: str) -> Any:
     """The property label the metric inherits, None if missing
 
     The label is a key, not a dotted path, so labels containing dots work.
@@ -149,7 +148,7 @@ def _inherited_property(metric: "MetricMetadata", label: str) -> Any:
     return _plain(_field(metric.inherited, label))
 
 
-def _all_inherited_properties(metric: "MetricMetadata") -> dict[str, Any]:
+def _all_inherited_properties(metric: MetricMetadata) -> dict[str, Any]:
     """All properties the metric inherits by label, without missing ones"""
     inherited = metric.inherited
     if inherited is None:
@@ -158,7 +157,7 @@ def _all_inherited_properties(metric: "MetricMetadata") -> dict[str, Any]:
     return {label: _plain(value) for label, value in properties.items() if value is not None}
 
 
-def _with_inherited(info: Any, metric: "MetricMetadata", label: str, metric_id: Any) -> Any:
+def _with_inherited(info: Any, metric: MetricMetadata, label: str, metric_id: Any) -> Any:
     """The inherited property label if present, otherwise info; warns if both differ"""
     inherited = _inherited_property(metric, label)
     if inherited is None:
@@ -193,9 +192,9 @@ def _frequency(obj: Any, fields: tuple[str, str, str]) -> _Frequency:
 
 def _value_dimension_info(
     fields: tuple[str, ...],
-    metric: "MetricMetadata",
-    value_dimensions: Mapping[str, "ValueDimensionMetadata"],
-    shared: Mapping[str, "SharedValueDimensionMetadata"],
+    metric: MetricMetadata,
+    value_dimensions: Mapping[str, ValueDimensionMetadata],
+    shared: Mapping[str, SharedValueDimensionMetadata],
     column: str,
     include_inherited: bool,
     metric_id: Any = None,
@@ -216,7 +215,7 @@ def _value_dimension_info(
 
 
 def _by_column(
-    value_dimensions: "Sequence[ValueDimensionMetadata] | Sequence[SharedValueDimensionMetadata]",
+    value_dimensions: Sequence[ValueDimensionMetadata] | Sequence[SharedValueDimensionMetadata],
 ) -> dict[str, Any]:
     return {value_dimension.column: value_dimension for value_dimension in value_dimensions}
 
@@ -240,7 +239,7 @@ class MetadataReading:
         """The ids of the metrics, i.e. their values of the field named by the metric key"""
         return list(self._metrics_by_id)
 
-    def metric(self, metric_id: str | None = None) -> "MetricMetadata":
+    def metric(self, metric_id: str | None = None) -> MetricMetadata:
         """The metadata of a metric, KeyError if there is none"""
         metric = self._metric_or_none(metric_id)
         if metric is None:
@@ -248,7 +247,7 @@ class MetadataReading:
         return metric
 
     @cached_property
-    def _metrics_by_id(self) -> "dict[str, MetricMetadata]":
+    def _metrics_by_id(self) -> dict[str, MetricMetadata]:
         """The metrics by id, built on first use
 
         Cached in __dict__ apart from the fields, which pydantic ignores when comparing models:
@@ -257,17 +256,17 @@ class MetadataReading:
         metric_key = self.dataset_metadata.metric_key
         return {id_of(metric, metric_key): metric for metric in self.metrics}
 
-    def _metric_or_none(self, metric_id: str | None) -> "MetricMetadata | None":
+    def _metric_or_none(self, metric_id: str | None) -> MetricMetadata | None:
         if metric_id is None:
             if self._data_type == "MULTITSFRAME":
                 raise TypeError("The metric_id is required for MULTITSFRAME metadata.")
             return self.metrics[0]
         return self._metrics_by_id.get(metric_id)
 
-    def _id(self, metric: "MetricMetadata") -> Any:
+    def _id(self, metric: MetricMetadata) -> Any:
         return id_of(metric, self.dataset_metadata.metric_key)
 
-    def _shared_by_column(self) -> "dict[str, SharedValueDimensionMetadata]":
+    def _shared_by_column(self) -> dict[str, SharedValueDimensionMetadata]:
         return _by_column(self.value_dimensions_shared or ())
 
     # information of value dimensions
@@ -414,8 +413,8 @@ class MetadataReading:
     @staticmethod
     def _metric_info(
         field: str,
-        metric: "MetricMetadata",
-        shared: Mapping[str, "SharedValueDimensionMetadata"],
+        metric: MetricMetadata,
+        shared: Mapping[str, SharedValueDimensionMetadata],
         include_inherited: bool,
         metric_id: Any,
     ) -> Any:
