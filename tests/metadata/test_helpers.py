@@ -8,31 +8,38 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from hdhelpers.exceptions import HelperException, MissingMetadataError
 from hdhelpers.metadata import (
     Recording,
     attach_metadata,
+    get_all_inherited_properties,
     get_default_aggregation_methods,
     get_default_timezones,
     get_display_names,
+    get_inherited_property,
     get_measurements,
     get_metric_info,
     get_names,
     get_queried_interval,
     get_recordings,
+    get_series_all_inherited_properties,
     get_series_default_aggregation_method,
     get_series_default_timezone,
     get_series_display_name,
     get_series_info,
+    get_series_inherited_property,
     get_series_measurement,
     get_series_name,
     get_series_recording,
     get_series_short_display_name,
     get_series_unit,
     get_short_display_names,
+    get_singlets_all_inherited_properties,
     get_singlets_default_aggregation_method,
     get_singlets_default_timezone,
     get_singlets_display_names,
     get_singlets_info,
+    get_singlets_inherited_property,
     get_singlets_metric_info,
     get_singlets_recording,
     get_singlets_short_display_names,
@@ -347,8 +354,39 @@ def test_inherited_properties() -> None:
 
     assert get_units(frame(attrs))["flow"]["value"] is None
     assert get_units(frame(attrs), include_inherited=True)["flow"]["value"] == "m³/h"
-    assert get_metric_info(frame(attrs), "site")["flow"] == "north"
-    assert get_metric_info(frame(attrs), "site", include_inherited=False)["flow"] is None
+    assert get_metric_info(frame(attrs), "site")["flow"] is None
+    assert get_metric_info(frame(attrs), "site", include_inherited=True)["flow"] == "north"
+    assert get_inherited_property(frame(attrs), "site")["flow"] == "north"
+    assert get_inherited_property(frame(attrs), "site")["unknown"] is None
+    assert get_all_inherited_properties(frame(attrs))["flow"] == {"unit": "m³/h", "site": "north"}
+    assert get_all_inherited_properties(frame(attrs))["unknown"] == {}
+
+
+def test_inherited_properties_of_series_and_singletsframes() -> None:
+    attrs = deepcopy(platform_series_attrs)
+    attrs["metrics"][0]["inherited"] = {"Sohlhöhe": 51.2, "name": "Pegel Nord"}
+
+    assert get_series_inherited_property(series(attrs), "Sohlhöhe") == 51.2
+    assert get_series_inherited_property(series(attrs), "name") == "Pegel Nord"
+    assert get_series_name(series(attrs)) == "Water-lvl-north"
+    assert get_series_all_inherited_properties(series(attrs)) == {
+        "Sohlhöhe": 51.2,
+        "name": "Pegel Nord",
+    }
+    assert get_singlets_inherited_property(frame(attrs), "Sohlhöhe") == 51.2
+    assert get_singlets_all_inherited_properties(frame(attrs)) == {
+        "Sohlhöhe": 51.2,
+        "name": "Pegel Nord",
+    }
+
+
+def test_inherited_properties_without_metadata() -> None:
+    assert get_inherited_property(pd.DataFrame(), "site")["a"] is None
+    assert get_all_inherited_properties(pd.DataFrame())["a"] == {}
+    assert get_series_inherited_property(pd.Series(dtype=float), "site") is None
+    assert get_series_all_inherited_properties(pd.Series(dtype=float)) == {}
+    assert get_singlets_inherited_property(pd.DataFrame(), "site") is None
+    assert get_singlets_all_inherited_properties(pd.DataFrame()) == {}
 
 
 def test_default_timezones_fall_back_to_the_dataset_metadata() -> None:
@@ -448,6 +486,60 @@ def test_queried_interval() -> None:
     )
 
 
+def test_queried_interval_in_a_timezone() -> None:
+    start, end = get_queried_interval(series(platform_series_attrs), timezone="Europe/Berlin")
+
+    assert start is not None
+    assert end is not None
+    assert start.isoformat() == "2026-10-18T02:00:00+02:00"
+    assert end == datetime.datetime(2026, 10, 19, tzinfo=datetime.UTC)
+    assert get_queried_interval(
+        series(platform_series_attrs), timezone=datetime.timezone(datetime.timedelta(hours=1))
+    )[0] == datetime.datetime(2026, 10, 18, tzinfo=datetime.UTC)
+
+
+def test_queried_interval_required() -> None:
+    discrete = deepcopy(platform_series_attrs)
+    discrete["dataset_metadata"] = {
+        key: value
+        for key, value in discrete["dataset_metadata"].items()
+        if not key.startswith("ref_interval")
+    } | {"ref_dataset_discrete": True}
+
+    assert get_queried_interval(series(discrete)) == (None, None)
+    assert get_queried_interval(pd.Series(dtype=float), timezone="Europe/Berlin") == (None, None)
+    for data in (series(discrete), pd.Series(dtype=float)):
+        with pytest.raises(MissingMetadataError, match="queried interval"):
+            get_queried_interval(data, required=True)
+
+
+def test_missing_metadata_error_is_a_value_error_reported_by_hetida_designer() -> None:
+    assert issubclass(MissingMetadataError, ValueError)
+    assert issubclass(MissingMetadataError, HelperException)
+
+
+def test_required_inherited_properties() -> None:
+    attrs = deepcopy(platform_multitsframe_attrs)
+    attrs["metrics"][1]["inherited"] = {"site": "north"}
+    series_attrs = deepcopy(platform_series_attrs)
+    series_attrs["metrics"][0]["inherited"] = {"site": "north"}
+
+    assert get_inherited_property(frame(attrs), "site")[attrs["metrics"][0]["id"]] is None
+    with pytest.raises(MissingMetadataError, match=repr(attrs["metrics"][0]["id"])):
+        get_inherited_property(frame(attrs), "site", required=True)
+    with pytest.raises(MissingMetadataError, match="no valid metadata"):
+        get_inherited_property(pd.DataFrame(), "site", required=True)
+
+    assert get_series_inherited_property(series(series_attrs), "site", required=True) == "north"
+    assert get_singlets_inherited_property(frame(series_attrs), "site", required=True) == "north"
+    with pytest.raises(MissingMetadataError, match="'elevation'"):
+        get_series_inherited_property(series(series_attrs), "elevation", required=True)
+    with pytest.raises(MissingMetadataError, match="'elevation'"):
+        get_singlets_inherited_property(frame(series_attrs), "elevation", required=True)
+    with pytest.raises(MissingMetadataError):
+        get_series_inherited_property(pd.Series(dtype=float), "site", required=True)
+
+
 def test_many_metrics() -> None:
     attrs = {
         "dataset_metadata": dataset_metadata(),
@@ -466,7 +558,7 @@ def test_many_metrics() -> None:
     assert get_short_display_names(multitsframe)["m999"]["value"] == "Metric 999"
     assert get_units(multitsframe)["m0"]["value"] == "m"
     assert get_metric_info(multitsframe, "unit")["m500"] == "m"
-    assert get_metric_info(multitsframe, "site")["m1"] == "north"
+    assert get_inherited_property(multitsframe, "site")["m1"] == "north"
 
 
 @pytest.mark.parametrize(
@@ -478,6 +570,12 @@ def test_many_metrics() -> None:
         (get_series_unit, pd.DataFrame()),
         (get_series_recording, pd.DataFrame()),
         (get_queried_interval, {}),
+        (get_inherited_property, pd.Series(dtype=float)),
+        (get_all_inherited_properties, pd.Series(dtype=float)),
+        (get_series_inherited_property, pd.DataFrame()),
+        (get_series_all_inherited_properties, pd.DataFrame()),
+        (get_singlets_inherited_property, pd.Series(dtype=float)),
+        (get_singlets_all_inherited_properties, pd.Series(dtype=float)),
     ],
 )
 def test_wrong_input_types_raise(function: Any, data: Any) -> None:

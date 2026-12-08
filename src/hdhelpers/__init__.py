@@ -1,10 +1,11 @@
 """helper functions for writing components in hetida designer"""
 
 import importlib
+import importlib.metadata
 from typing import TYPE_CHECKING, Any
 
 from hdhelpers import exceptions, helpers, metadata
-from hdhelpers.exceptions import HelperException, InsufficientPlottingData
+from hdhelpers.exceptions import HelperException, InsufficientPlottingData, MissingMetadataError
 from hdhelpers.helpers.locale import get_locale
 from hdhelpers.helpers.timezone_handling import modify_timezone
 from hdhelpers.plot_target_settings import StatusColors
@@ -15,8 +16,11 @@ if TYPE_CHECKING:
     from hdhelpers.plotting.plotly_theme import set_agnostic_theme
     from hdhelpers.plotting.timestamp_ticks import TICKFORMATSTOPS, set_dt_ticks
 
-# do not edit line of __version__ as it is automatically modified by running ./run build_package
-__version__ = "0.1.0"
+# the single source of the version is pyproject.toml, read from the installed package metadata
+try:
+    __version__ = importlib.metadata.version("hdhelpers")
+except importlib.metadata.PackageNotFoundError:  # e.g. imported from the source tree only
+    __version__ = "0+unknown"
 
 # The plotting helpers need plotly, which comes with the optional extra hdhelpers[plotting]. They
 # are imported on first access, so that everything else works without plotly.
@@ -47,6 +51,7 @@ def __getattr__(name: str) -> Any:
 __all__ = [
     "HelperException",
     "InsufficientPlottingData",
+    "MissingMetadataError",
     "exceptions",
     "metadata",
     "plotting",

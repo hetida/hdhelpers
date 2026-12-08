@@ -3,9 +3,11 @@
 The metadata follows the hetida designer metadata conventions, see
 hdhelpers.metadata.conventions for its models. read_metadata gives the metadata of an object as
 model, whose methods resolve the fallbacks of the conventions. The get_* functions are thin
-wrappers over these methods.
+wrappers over these methods. The filter_frame_by_* functions select metrics of a MULTITSFRAME,
+keeping its metadata consistent.
 """
 
+from hdhelpers.metadata._reading import InheritedPropertyCollisionWarning
 from hdhelpers.metadata.attached import (
     META_KEY,
     attach_metadata,
@@ -14,31 +16,44 @@ from hdhelpers.metadata.attached import (
     set_metadata,
 )
 from hdhelpers.metadata.conventions import MetadataConventionError, check_metadata_conventions
+from hdhelpers.metadata.frames import (
+    add_metadata_columns,
+    filter_frame_by_metrics,
+    filter_frame_by_property,
+    metrics_with_property,
+    replace_metric_ids,
+)
 from hdhelpers.metadata.helpers import (
     Recording,
     copy_without_metadata,
+    get_all_inherited_properties,
     get_default_aggregation_methods,
     get_default_timezones,
     get_display_names,
+    get_inherited_property,
     get_measurements,
     get_metric_info,
     get_names,
     get_queried_interval,
     get_recordings,
+    get_series_all_inherited_properties,
     get_series_default_aggregation_method,
     get_series_default_timezone,
     get_series_display_name,
     get_series_info,
+    get_series_inherited_property,
     get_series_measurement,
     get_series_name,
     get_series_recording,
     get_series_short_display_name,
     get_series_unit,
     get_short_display_names,
+    get_singlets_all_inherited_properties,
     get_singlets_default_aggregation_method,
     get_singlets_default_timezone,
     get_singlets_display_names,
     get_singlets_info,
+    get_singlets_inherited_property,
     get_singlets_measurements,
     get_singlets_metric_info,
     get_singlets_names,
@@ -76,6 +91,18 @@ __all__ = [
     "get_singlets_measurements",
     "get_singlets_metric_info",
     "get_singlets_units",
+    "InheritedPropertyCollisionWarning",
+    "get_inherited_property",
+    "get_all_inherited_properties",
+    "get_series_inherited_property",
+    "get_series_all_inherited_properties",
+    "get_singlets_inherited_property",
+    "get_singlets_all_inherited_properties",
+    "metrics_with_property",
+    "filter_frame_by_metrics",
+    "filter_frame_by_property",
+    "add_metadata_columns",
+    "replace_metric_ids",
     "get_default_timezones",
     "get_series_default_timezone",
     "get_singlets_default_timezone",

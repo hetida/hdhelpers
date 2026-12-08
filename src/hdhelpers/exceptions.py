@@ -25,6 +25,14 @@ class HelperException(Exception):
         super().__init__(*args, **kwargs)
 
 
+class MissingMetadataError(HelperException, ValueError):
+    """Raised when required metadata is missing, e.g. a property a component needs.
+
+    A ValueError, so that code catching ValueError keeps working, and a HelperException, so that
+    hetida designer reports the message as error of the component.
+    """
+
+
 class InsufficientPlottingData(HelperException):
     """Raised when a plot component has insufficient data to produce a meaningful plot.
 

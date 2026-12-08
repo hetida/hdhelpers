@@ -16,6 +16,7 @@ It contains functions that streamline plotting components, especially those that
 
 * accessing metadata of series, singletsframes and multitsframes that complies with the `hetida designer metadata conventions`_,
 * aditional helper functions like adjusting the timezone of timestamps, series, and dataframes,
+* analyzing the sampling of series: their interval, regularity and whether values are only recorded on change,
 * accessing metadata that the hetida platform writes into the hetida designer's *plot_target_settings* context variable (tbd),
 * providing toggleable standardized styling options and json serialization for plotly plots (tbd).
 
@@ -33,6 +34,7 @@ Further Information
    first_steps
    metadata_examples
    metadata_models
+   migration
 
 Functions
 =========
@@ -53,6 +55,17 @@ helpers
 ------------------
 
 .. automodule:: hdhelpers.helpers
+   :members:
+   :show-inheritance:
+
+
+
+sampling
+------------------
+
+The examples below use :ref:`metadata-example-data`.
+
+.. automodule:: hdhelpers.sampling
    :members:
    :show-inheritance:
 

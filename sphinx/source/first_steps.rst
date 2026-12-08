@@ -48,7 +48,7 @@ We can retrieve the name, unit and latitude of the series with the following cod
 
 .. code-block:: python
 
-    from hdhelpers.metadata import get_series_info, get_series_name, get_series_unit
+    from hdhelpers.metadata import get_series_inherited_property, get_series_name, get_series_unit
 
     def main(*, series):
         # entrypoint function for this component
@@ -56,7 +56,7 @@ We can retrieve the name, unit and latitude of the series with the following cod
 
         name = get_series_name(series)  # "Water level north"
         unit = get_series_unit(series)  # "cm"
-        latitude = get_series_info(series, "latitude")  # 51.43, inherited from the hierarchy
+        latitude = get_series_inherited_property(series, "latitude")  # 51.43, from the hierarchy
 
         ...
 
@@ -74,7 +74,7 @@ or, equivalently, via the metadata as model:
         if meta is not None:
             name = meta.name()  # "Water level north"
             unit = meta.unit()  # "cm"
-            latitude = meta.metric_info("latitude")  # 51.43
+            latitude = meta.inherited_property("latitude")  # 51.43
 
         ...
 
@@ -141,20 +141,130 @@ for the metric wins over the name of its value dimension.
 
 1. in the metric itself,
 2. in its value dimension ``"value"``,
-3. in ``"value_dimensions_shared"``,
-4. in the properties the metric inherits from objects higher up in an asset hierarchy (given under
-   ``"inherited"`` in the metric metadata), e.g. the latitude of the plant a sensor belongs to.
+3. in ``"value_dimensions_shared"``.
 
-``get_series_info`` and ``get_singlets_info`` use the order of the dedicated information, followed
-by the inherited properties as last resort.
+``get_series_info`` and ``get_singlets_info`` use the order of the dedicated information.
 
-The inherited properties can be switched off via the keyword argument ``include_inherited=False``.
-In contrast, the functions for dedicated information do not use them by default, since an
-inherited property with the same label usually does not describe the metric itself, e.g. a
-property "unit" of a plant. Pass ``include_inherited=True`` to use them as last resort anyway.
+**Inherited properties** are not used by these functions by default, see the next section.
 
 Metadata which does not follow the conventions provides no information at all: The functions
 return None or empty results for it.
+
+.. _metadata-inherited:
+
+How to read inherited properties?
+=================================
+
+A metric can inherit properties from objects higher up in an asset hierarchy, given under
+``"inherited"`` in the metric metadata, e.g. the latitude of the plant a sensor belongs to. The
+hetida platform supplies them by their labels, e.g. ``"Sohlhöhe"`` or ``"Schwellwert 1"``.
+
+Read them with the functions for inherited properties. They read only the inherited properties,
+never a metadata field of the same name, and take the label as it is, so labels containing dots
+work:
+
+* ``get_inherited_property(multitsframe, label)``: the property by metric,
+* ``get_series_inherited_property(series, label)`` and
+  ``get_singlets_inherited_property(singletsframe, label)``: the property of the single metric,
+* ``get_all_inherited_properties(multitsframe)``, ``get_series_all_inherited_properties(series)``
+  and ``get_singlets_all_inherited_properties(singletsframe)``: all properties by label,
+  without missing ones.
+
+The models provide them as ``inherited_property()``, ``inherited_properties()`` and
+``all_inherited_properties()``.
+
+.. code-block:: python
+
+    from hdhelpers.metadata import get_series_inherited_property
+
+    def main(*, series):
+        # entrypoint function for this component
+        # ***** DO NOT EDIT LINES ABOVE *****
+
+        # raises a MissingMetadataError, which hetida designer reports, if the property is missing
+        sole_height = get_series_inherited_property(series, "Sohlhöhe", required=True)
+
+        ...
+
+To check that every signal provides all properties a component needs, validate them with a
+pydantic model:
+
+.. code-block:: python
+
+    from pydantic import BaseModel, Field
+
+    from hdhelpers.metadata import get_all_inherited_properties
+
+    class AlarmProperties(BaseModel):
+        threshold_1: float = Field(alias="Schwellwert 1")
+        threshold_2: float = Field(alias="Schwellwert 2")
+
+    def main(*, multitsframe):
+        # entrypoint function for this component
+        # ***** DO NOT EDIT LINES ABOVE *****
+
+        properties = {
+            metric: AlarmProperties.model_validate(inherited)
+            for metric, inherited in get_all_inherited_properties(multitsframe).items()
+        }
+
+        ...
+
+**include_inherited=True**: The other functions take inherited properties into account only with
+``include_inherited=True``. Then a property the metric inherits takes precedence over the metadata
+field of the same name: for information of the metric and, for dedicated information, of the value
+dimension ``"value"``. Within a fallback chain, e.g. of display names, it only takes precedence
+over the field of its own name: An inherited name does not override a display name. Here, too,
+the label is taken as it is, not as dotted path.
+
+If the metadata field and the inherited property both provide a value and these differ, the
+functions issue an ``InheritedPropertyCollisionWarning``: A property like "name" or "unit" of a
+plant then silently replaced the information of the metric otherwise. Use the functions for
+inherited properties instead, if you want a property, and ``include_inherited=False`` if you want
+the metadata field.
+
+How to select metrics by a property?
+====================================
+
+``filter_frame_by_property(multitsframe, label, value)`` keeps the rows of the metrics inheriting
+the property ``label`` with the given value, e.g. to split the signals of a signal group into
+groups. ``filter_frame_by_metrics(multitsframe, metric_ids)`` keeps the rows of the given
+metrics, and ``metrics_with_property(multitsframe, label, value)`` lists the matching metrics.
+
+The filter functions keep the metadata consistent with the data: The result carries the metadata
+of the kept metrics only, and its ``queried_metrics`` contain only the kept ones. The metadata of
+the input stays unchanged. Without valid metadata, they raise a ``MetadataConventionError``.
+
+.. code-block:: python
+
+    from hdhelpers.metadata import filter_frame_by_property
+
+    def main(*, signals):
+        # entrypoint function for this component
+        # ***** DO NOT EDIT LINES ABOVE *****
+
+        waterlevel = filter_frame_by_property(signals, "Gruppe", "wasserstand")
+        precipitation = filter_frame_by_property(signals, "Gruppe", "niederschlag")
+
+        return {"waterlevel": waterlevel, "precipitation": precipitation}
+
+``add_metadata_columns(multitsframe, fields, inherited_properties)`` adds columns with metadata
+of the metrics, e.g. to group or label the rows, and ``replace_metric_ids(multitsframe, field)``
+identifies the metrics by another field of their metadata, e.g. ``"external_id"``, switching the
+metric key of the metadata as well:
+
+.. code-block:: python
+
+    from hdhelpers.metadata import add_metadata_columns, replace_metric_ids
+
+    def main(*, signals):
+        # entrypoint function for this component
+        # ***** DO NOT EDIT LINES ABOVE *****
+
+        signals = add_metadata_columns(signals, {"signal_name": "name"}, ["Gruppe"])
+        signals = replace_metric_ids(signals, "external_id")
+
+        ...
 
 How to query nested information?
 ================================
@@ -203,12 +313,14 @@ The fallbacks described above apply to the whole path. ``get_series_info`` and
 ``get_singlets_info`` search the value dimension first, then the metric (only for
 ``"value"``), then shared metadata. ``get_metric_info`` and ``get_singlets_metric_info``
 search the metric first, then its ``"value"`` dimension, then shared ``"value"`` metadata.
-Each lookup can use inherited properties as a final fallback when enabled.
+With ``include_inherited=True``, inherited properties take precedence, see
+:ref:`metadata-inherited`.
 
 A missing path yields None. An explicit path such as ``"inherited.latitude"`` accesses
 that property directly, even with ``include_inherited=False``. Paths cannot address list
 items or keys containing dots. Access those through the models, e.g.
 ``read_metadata(series, required=True).metric().comments``; see :doc:`metadata_models`.
+For inherited properties with dots in their labels, use the functions for inherited properties.
 
 Which time zone to compute in?
 ==============================

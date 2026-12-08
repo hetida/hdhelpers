@@ -116,12 +116,9 @@ install_editable_package(){
 }
 
 build_package(){
-    local package_version
     uv sync --frozen
     rm -f -r dist
     uv version "$@"
-    package_version="$(uv version --short)"
-    sed -i "s/^__version__ = .*/__version__ = \"$package_version\"/" src/hdhelpers/__init__.py
     uv build --no-sources
 }
 
